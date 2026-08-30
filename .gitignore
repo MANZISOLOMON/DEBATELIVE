@@ -1,0 +1,26 @@
+# dependencies
+/node_modules
+/.pnpm
+/.yarn
+
+# next.js build output
+/.next/
+/out/
+/build
+
+# environment & local database
+.env
+*.db
+*.db-journal
+
+# zip archives & temporary extracted folders
+*.zip
+/auth_interface
+
+# logs & OS files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db

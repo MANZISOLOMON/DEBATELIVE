@@ -1,0 +1,80 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// SQLite does not support enums; use String with validation at app layer
+// Side values: "PROPOSER" | "OPPOSER"
+// DebateStatus values: "PENDING" | "LIVE" | "COMPLETED" | "EXPIRED"
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  username     String        @unique
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  participants Participant[]
+  transcripts  Transcript[]
+}
+
+model Motion {
+  id          String   @id @default(uuid())
+  title       String   @unique
+  category    String
+  createdAt   DateTime @default(now())
+  debates     Debate[]
+}
+
+model Debate {
+  id           String        @id @default(uuid())
+  inviteCode   String        @unique @default(cuid())
+  motionId     String
+  motion       Motion        @relation(fields: [motionId], references: [id], onDelete: Cascade)
+  status       String        @default("PENDING")   // "PENDING" | "LIVE" | "COMPLETED" | "EXPIRED"
+  winnerSide   String?                              // "PROPOSER" | "OPPOSER" | null
+  roomState    String?       // Stores JSON string of persistent active speaker, queue, and timer snapshot
+  participants Participant[]
+  transcripts  Transcript[]
+  scorecard    Scorecard?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model Participant {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  debateId  String
+  debate    Debate   @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  side      String   // "PROPOSER" | "OPPOSER"
+  joinedAt  DateTime @default(now())
+
+  @@unique([userId, debateId])
+}
+
+model Transcript {
+  id         String   @id @default(uuid())
+  debateId   String
+  debate     Debate   @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  speakerId  String
+  speaker    User     @relation(fields: [speakerId], references: [id], onDelete: Cascade)
+  side       String   // "PROPOSER" | "OPPOSER"
+  text       String
+  timestamp  Float    // Offset in seconds from debate start
+  createdAt  DateTime @default(now())
+}
+
+model Scorecard {
+  id             String   @id @default(uuid())
+  debateId       String   @unique
+  debate         Debate   @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  proposerScore  Float
+  opposerScore   Float
+  reasoning      String
+  createdAt      DateTime @default(now())
+}

@@ -1,0 +1,60 @@
+graph TD
+    %% Authentication & Onboarding Flow
+    Start([User Visits App]) --> HasAccount{Has Account?}
+    HasAccount -->|No| Signup[/Signup Page: /signup/]
+    HasAccount -->|Yes| Login[/Login Page: /login/]
+    Signup --> Dashboard
+    Login --> Dashboard[/User Dashboard: /dashboard/]
+
+    %% Dashboard Navigation
+    Dashboard --> Explore[Browse Home / Motions: /]
+    Dashboard --> CreateMotion[/Propose Motion: /motions/new/]
+    Dashboard --> History[/Debate History: /debates/history/]
+    Dashboard --> Settings[/User Settings: /settings/]
+
+    %% Motion Setup & Shareable Link Flow
+    CreateMotion -->|Save to DB| Explore
+    Explore --> SelectMotion[Select Motion Title]
+    SelectMotion --> RoomSetup[/Room Setup & Side Selection: /debates/create/]
+    RoomSetup -->|Choose Side & Create| InitDB[(Create Debate Room: PENDING & Generate Unique inviteCode)]
+    
+    %% Lobby & Invitation State
+    InitDB --> LobbyView[/Waiting Lobby: /debates/[id]/]
+    LobbyView --> CopyLink[Host Copies Shareable Link: /debates/inviteCode]
+    CopyLink --> Joiner[Opponent Clicks Link & Joins Opposite Side]
+    Joiner -->|Both Sides Filled| UpdateLive[(Update Debate Status to LIVE)]
+
+    %% Live Debate Stage & Real-Time Engine
+    UpdateLive --> LiveStage[/Live Debate Stage: /debates/[id]/]
+    
+    subgraph Core Live Engine & Turn Management
+        LiveStage --> WSConnect[Establish Socket.io & Fetch Persistent State from PostgreSQL / roomState]
+        WSConnect --> AudioBridge[OpenAI Realtime WebSocket STT: PCM16 Stream to Transcript Table]
+        AudioBridge --> ActiveTurn[Server Starts Active Speaker Turn (5:00 Timer)]
+        
+        %% Timer & Host Overrides
+        ActiveTurn --> ServerTimer{Server-Authoritative Timer Tick}
+        ServerTimer -->|Host Actions Available| HostControls[Host Override: Pause / Skip Turn / Force Unmute]
+        HostControls --> ServerTimer
+        
+        %% Turn Expiration & Auto-Switching
+        ServerTimer -->|Time Hits 00:00| ExpireTurn[Emit enforce_turn_switch & Hardware Mute Expired Mic]
+        ExpireTurn --> SwitchSide[Switch to Opposing Side & Reset 5:00 Timer]
+        SwitchSide --> PersistentSync[(Save roomState Snapshot to PostgreSQL)]
+        PersistentSync --> ActiveTurn
+    end
+
+    %% Abandoned Room & Timeout Worker
+    subgraph Timeout & Cleanup Worker
+        PendingTimeout[PENDING Room > 15 Mins Unjoined] -->|Auto Update| ExpiredState[Mark Room Status: EXPIRED]
+        LiveAbandon[LIVE Room Inactive > 180 Seconds] -->|Auto Trigger| AutoJudge[Call OpenAI GPT-4o Judge & Save Scorecard]
+        AutoJudge --> CompleteState[Mark Room Status: COMPLETED]
+    end
+
+    %% Adjudication Flow (Normal Path)
+    LiveStage -->|All Rounds Complete| TriggerJudge[Click Trigger AI Judge Button]
+    TriggerJudge --> APICall[POST /debates/[id]/judge: Rubric Evaluation]
+    APICall --> SaveScore[(Save Scorecard & Update Winner in DB)]
+    SaveScore --> ResultsPage[/AI Judge Results Dashboard: /debates/[id]/results/]
+    
+    ResultsPage -->|Return Home| Dashboard

@@ -1,0 +1,10 @@
+{
+  "id": "debate_uuid_1",
+  "status": "LIVE",
+  "motion": {
+    "title": "This house believes..."
+  },
+  "participants": [
+    { "userId": "user_1", "username": "Solomon", "side": "PROPOSER" }
+  ]
+}
